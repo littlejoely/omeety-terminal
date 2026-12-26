@@ -403,6 +403,10 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
   // 等价物，让 codex 能正常收。claude/kimi 不需要（它们读文本流，不经过有 bug 的 key-event 路径）。
   // 由 sidepanel 的 tab 右键菜单按 tab 开关（默认关）。
   let punctCompat = false
+  // per-tab「Cmd+V 粘贴剪贴板图片」：剪贴板里只有图片（无文字）时，粘贴键不再读文字，
+  // 改为向 PTY 发一个 0x16（^V 字面量），让 claude code 这类程序自己读系统剪贴板贴图。
+  // 由 sidepanel 的 tab 右键菜单按 tab 开关（默认开）。
+  let pasteImage = true
   const PUNCT_COMPAT = { "‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "--", "…": "..." }
   const PUNCT_COMPAT_RE = /[‘’“”–—…]/g
   const convertPunct = (s) => s.replace(PUNCT_COMPAT_RE, (c) => PUNCT_COMPAT[c] || c)
@@ -415,6 +419,8 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
   // ---- 复制 / 粘贴 / 换行 ----
   // 复制：选中即自动复制（mouseup）；也可 Ctrl+Shift+C / Ctrl+Insert。
   // 粘贴：Ctrl+V / Ctrl+Shift+V / Cmd+V / Shift+Insert；或右键。
+  //   剪贴板只有图片（无 text/plain）且「Cmd+V 粘贴剪贴板图片」开启时：不读文字，
+  //   改发恰好一个 0x16 给运行中的程序（claude code 收到 ^V 后自己读系统剪贴板贴图）。
   //   注意：不能放任 xterm 处理 Ctrl+V——它会把 ^V(0x16) 当“字面量下一字符”发给 PTY，和粘贴内容混在一起。
   //   所以这里一律拦截这些键、自己读剪贴板、return false 让 xterm 跳过默认处理。
   // 所有入口统一交给 xterm 的 paste()：它会按终端当前的 2004 模式生成一个完整的
@@ -452,6 +458,15 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
       return ""
     }
   }
+  // 剪贴板类型探测（只看各项 types，不取数据）：用来分流「文字粘贴 / 图片直通」。
+  // 默认实现走 navigator.clipboard.read()（扩展页有 clipboardRead 权限）；测试
+  // （_test/paste-image-cdp.mjs）通过返回对象上的 setClipboardTypeReaderForTest 注入假实现，
+  // 避免测试真读这台机器的系统剪贴板。
+  const defaultReadClipboardTypes = async () => {
+    const items = await navigator.clipboard.read()
+    return items.flatMap((it) => Array.from(it?.types || []))
+  }
+  let readClipboardTypes = defaultReadClipboardTypes
   let lastPasteAt = 0 // 粘贴防抖：避免按住/连按 Ctrl+V 一次粘多遍
 
   // 复制成功的可视反馈：终端右上角闪一个"已复制 ✓"小标，1s 后消失
@@ -651,7 +666,30 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
       // 显式阻止浏览器原生 paste 事件——否则 xterm 的 paste 监听会再触发一次 onData，导致重复粘贴
       e.preventDefault()
       e.stopPropagation()
-      clipRead().then(sendPaste)
+      // 图片直通：剪贴板里只有图片（无 text/plain）时，读文字必然得到空串（原行为=什么都不发生），
+      // 改为向 PTY 发恰好一个 0x16（^V 字面量）。走 triggerDataEvent(…, true)，与普通按键同一出口
+      // （经 onData → punctCompat → send）。有文字、空剪贴板、其它类型、read() 出错或浏览器不支持
+      // read() —— 一律静默退回原有文字粘贴路径，行为与过去逐字节一致。
+      // pasteImage 开关（tab 右键菜单「Cmd+V 粘贴剪贴板图片」）关闭时整段跳过，与原行为完全一致。
+      if (pasteImage) {
+        readClipboardTypes()
+          .then((types) => {
+            const list = Array.isArray(types) ? types : []
+            if (list.includes("text/plain")) return clipRead().then(sendPaste)
+            if (list.some((t) => typeof t === "string" && t.startsWith("image/"))) {
+              try {
+                term._core?.coreService?.triggerDataEvent("\x16", true)
+              } catch {
+                /* ignore */
+              }
+              return
+            }
+            return clipRead().then(sendPaste) // 空剪贴板 / 其它类型：与原行为一致（readText 为空则不发）
+          })
+          .catch(() => clipRead().then(sendPaste))
+      } else {
+        clipRead().then(sendPaste)
+      }
       return false
     }
 
@@ -925,6 +963,11 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
     },
     // 按 tab 开关"codex 标点兼容"（弯引号等转直引号等价物），见 onData 里 punctCompat。
     setPunctCompat(on) { punctCompat = !!on },
+    // 按 tab 开关「Cmd+V 粘贴剪贴板图片」（见 isPaste 分支里的 pasteImage）。
+    setPasteImage(on) { pasteImage = !!on },
+    // 仅供测试注入假「读剪贴板类型」实现（返回 types 数组，或 throw）；传 null 恢复默认
+    // （真实 navigator.clipboard.read()）。生产代码不要调用。
+    setClipboardTypeReaderForTest(fn) { readClipboardTypes = typeof fn === "function" ? fn : defaultReadClipboardTypes },
     // 关 tab 时调：取消 pending rAF/定时器（否则会对已 dispose 的 term.write 报错 + 闭包不 GC）+ term.dispose。
     dispose() {
       _disposed = true

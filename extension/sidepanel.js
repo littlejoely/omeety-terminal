@@ -122,7 +122,9 @@ function makeSid() {
 function persistTabMeta(sid) {
   const t = tabs.get(sid)
   if (!t) return
-  send({ type: "session_meta", sid, title: t.title, renamed: t.renamed, punctCompat: t.punctCompat })
+  // pasteImage：host 的 updateSessionMeta 白名单目前只认 punctCompat 等已知字段，会忽略此项——
+  // 随消息带上是为了向后兼容（host 哪天放行即自动持久化）；侧栏存活期间状态始终以 tabs 表为准。
+  send({ type: "session_meta", sid, title: t.title, renamed: t.renamed, punctCompat: t.punctCompat, pasteImage: t.pasteImage })
 }
 
 function scheduleTabMeta(sid) {
@@ -157,6 +159,7 @@ function createTab(session = {}) {
     title: String(session.title || `终端 ${tabs.size + 1}`).slice(0, 80),
     renamed: !!session.renamed,
     punctCompat: !!session.punctCompat,
+    pasteImage: session.pasteImage !== false, // 默认开（host 不回传该字段时按默认开恢复）
     shell: session.shell || resolvedShell(),
   }
   tabs.set(sid, rec)
@@ -179,6 +182,7 @@ function createTab(session = {}) {
   })
   rec.term = term
   term.setPunctCompat?.(rec.punctCompat)
+  term.setPasteImage?.(rec.pasteImage)
   term.setActive?.(true)
   send({
     type: "hello",
@@ -187,6 +191,7 @@ function createTab(session = {}) {
     title: rec.title,
     renamed: rec.renamed,
     punctCompat: rec.punctCompat,
+    pasteImage: rec.pasteImage,
     cols: curSettings.cols,
     rows: curSettings.rows,
   })
@@ -351,7 +356,20 @@ function openTabMenu(x, y, sid) {
     flashStatus(t.punctCompat ? `「${t.title}」已开启 codex 标点兼容` : `「${t.title}」已关闭标点兼容`)
     closeTabMenu()
   }
-  m.append(rn, pc)
+  // 「Cmd+V 粘贴剪贴板图片」（per-tab，默认开）：剪贴板只有图片时，粘贴键改发 ^V(0x16)
+  // 给运行中的程序（claude code 自己读系统剪贴板贴图）。关掉则与原有行为完全一致。
+  const pi = document.createElement("button")
+  pi.className = "ctx-toggle" + (t.pasteImage ? " on" : "")
+  pi.textContent = (t.pasteImage ? "✓ " : "") + "Cmd+V 粘贴剪贴板图片"
+  pi.title = "剪贴板里只有图片（没复制过文字）时，Cmd+V / Ctrl+V 改为向终端里的程序发一个 ^V，由 claude code 这类程序自己读系统剪贴板贴图。关掉后粘贴行为与原来完全一致。"
+  pi.onclick = () => {
+    t.pasteImage = !t.pasteImage
+    t.term?.setPasteImage?.(t.pasteImage)
+    persistTabMeta(sid)
+    flashStatus(t.pasteImage ? `「${t.title}」已开启粘贴剪贴板图片` : `「${t.title}」已关闭粘贴剪贴板图片`)
+    closeTabMenu()
+  }
+  m.append(rn, pc, pi)
   document.body.appendChild(m)
   const r = m.getBoundingClientRect()
   m.style.left = Math.min(x, window.innerWidth - r.width - 8) + "px"
@@ -511,6 +529,7 @@ function connectPanel() {
               title: existing.title,
               renamed: existing.renamed,
               punctCompat: existing.punctCompat,
+              pasteImage: existing.pasteImage,
               cols: curSettings.cols,
               rows: curSettings.rows,
             })

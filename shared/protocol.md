@@ -6,12 +6,12 @@
 
 | type | 字段 | 说明 |
 |---|---|---|
-| `hello` | `sid, shell, cols, rows, title?, renamed?, punctCompat?` | 创建或重新挂接一个终端会话；已存在时只 resize 并更新元数据 |
+| `hello` | `sid, shell, cols, rows, title?, renamed?, punctCompat?, pasteImage?` | 创建或重新挂接一个终端会话；已存在时只 resize 并更新元数据 |
 | `input` | `data:string` | 终端击键/粘贴 → PTY stdin |
 | `resize` | `cols, rows` | xterm 尺寸变化 → `pty.resize` |
 | `restart` | `sid, shell, cols, rows` | 原子替换指定会话的 PTY |
 | `list_sessions` | — | 请求 host 当前仍存活的全部 PTY 会话 |
-| `session_meta` | `sid, title?, renamed?, punctCompat?` | 更新可恢复的 Tab 元数据 |
+| `session_meta` | `sid, title?, renamed?, punctCompat?, pasteImage?` | 更新可恢复的 Tab 元数据（`pasteImage` 为 per-tab「Cmd+V 粘贴剪贴板图片」开关；当前 host 白名单未收录、暂不持久化） |
 | `panel_state` | `open, keepAliveMode` | 侧栏开关与保活策略（`always` / `30m` / `close`） |
 | `replay_request` | `sid` | 面板建好 tab 后请求回放该会话最近输出（SW 侧全局 64KB 环形缓冲，只回放同 sid） |
 | `browser_event` | `event` | 标签页、Target、Frame 和导航生命周期事件，交给 Browser Core 建立统一目标注册表 |

@@ -8,6 +8,8 @@ Omeety Terminal 的重要公开变更记录在此处。
 
 ### Added / 新增
 
+- Paste keys now pass clipboard images through to the running program: when the clipboard holds only an image (no `text/plain`), Ctrl+V / Cmd+V / Ctrl+Shift+V / Shift+Insert send a single `0x16` (`^V`) to the PTY so programs like Claude Code can read and paste the image themselves. Text, empty clipboard, and any clipboard-read failure all fall back to the existing text-paste path unchanged. Per-tab toggle「Cmd+V 粘贴剪贴板图片」in the tab context menu, on by default; regression battery in `_test/paste-image-cdp.mjs` (21 checks, incl. byte-for-byte comparisons against the pre-change build).
+- 粘贴键现在能把剪贴板图片直通给运行中的程序：剪贴板里只有图片（没有 `text/plain`）时，Ctrl+V / Cmd+V / Ctrl+Shift+V / Shift+Insert 改为向 PTY 发一个 `0x16`（`^V`），由 Claude Code 这类程序自己去读系统剪贴板贴图。有文字、空剪贴板、读剪贴板失败一律静默退回原有文字粘贴路径，行为逐字节不变。tab 右键菜单新增 per-tab 开关「Cmd+V 粘贴剪贴板图片」，默认开；回归测试在 `_test/paste-image-cdp.mjs`（21 项，含与改动前构建的逐字节对比）。
 - `omeety_hover` now auto-detects menus/tooltips that appear on hover: after dispatching hover events it waits ~220ms, diffs interactive elements before/after, and returns the newly-revealed items with center coordinates, so the agent can click them directly without an extra `get_page_snapshot`.
 - `omeety_navigate` accepts an optional `waitUntil: "load"`: when set, it polls `chrome.tabs.status` until `complete` (browser-native load detection, no CDP attach needed), so the agent can navigate and continue without a separate `wait_for`.
 - `omeety_hover` 自动探测 hover 才出现的菜单/提示：发完 hover 事件后等待约 220ms，对比前后可交互元素，把新浮现的项（带中心坐标）直接返回，agent 无需再额外 `get_page_snapshot`。

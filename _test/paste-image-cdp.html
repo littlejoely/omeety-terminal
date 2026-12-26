@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>omeety 粘贴图片直通 CDP 测试</title>
+<link rel="stylesheet" href="../extension/vendor/xterm.css">
+<script src="../extension/vendor/terminal.bundle.js"></script>
+<style>
+  body{background:#111;color:#eee;margin:0;padding:12px;font-family:system-ui}
+  #t{width:760px;height:360px;background:#000}
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script type="module">
+  // 普通网页加载方式（非扩展）：vendored 组件走 <script src>，terminal.js 走 module import，
+  // send 传假的收集函数。可选 ?base=<file-url>：改从指定路径加载 terminal.js（用于跑改动前
+  // 的基线版本，做逐字节对比）。
+  let mod
+  try {
+    const base = new URLSearchParams(location.search).get('base')
+    mod = base ? await import(base) : await import('../extension/terminal.js')
+  } catch (e) {
+    window.__ready = 'error:' + (e?.message || e)
+    throw e
+  }
+  const { initTerminal } = mod
+  window.__delivered = []
+  const api = initTerminal({
+    hostEl: document.getElementById('t'),
+    send: (msg) => {
+      if (msg && msg.type === 'input') {
+        window.__delivered.push(msg.data)
+        // 模拟真实回显（与 ime-cdp.html 一致，触发 writeBatch/光标稳定器路径）
+        setTimeout(() => { try { term.write(msg.data) } catch { /* ignore */ } }, 4)
+      }
+    },
+    fontSize: 14,
+    onFontSizeChange: () => {},
+    onTitleChange: () => {},
+  })
+  const term = api.term
+  window.__api = api
+  window.__ta = term.element.querySelector('.xterm-helper-textarea')
+  window.__hasTypeReader = typeof api.setClipboardTypeReaderForTest === 'function'
+  // —— 剪贴板替身（纯页面级 JS 对象替换，绝不读写这台机器的系统剪贴板）——
+  // read：默认实现要走的 API，无头环境里让它确定性抛错（=「读类型失败」，与真实拒绝同路径）
+  window.__clipboardText = ''
+  window.__copied = null
+  if (!navigator.clipboard) {
+    try { Object.defineProperty(navigator, 'clipboard', { value: {}, configurable: true }) } catch { /* ignore */ }
+  }
+  window.__clipboardOk = false
+  try {
+    navigator.clipboard.readText = async () => window.__clipboardText
+    navigator.clipboard.writeText = async (t) => { window.__copied = t }
+    navigator.clipboard.read = async () => { throw new Error('headless: no clipboard') }
+    window.__clipboardOk = true
+  } catch { /* ignore */ }
+  // 注入假「读剪贴板类型」实现；types=null 恢复默认实现（stub read 必抛错 → 退回文字粘贴）
+  window.__setTypes = (types) => {
+    if (Array.isArray(types)) api.setClipboardTypeReaderForTest(async () => types)
+    else api.setClipboardTypeReaderForTest(null)
+  }
+  window.__setTypesFail = () => api.setClipboardTypeReaderForTest(async () => { throw new Error('stub fail') })
+  window.__ready = true
+</script>
+</body>
+</html>
