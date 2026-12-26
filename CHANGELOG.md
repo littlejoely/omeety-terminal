@@ -32,9 +32,8 @@ Omeety Terminal 的重要公开变更记录在此处。
 
 ### Fixed / 修复
 
-- The per-tab「粘贴剪贴板图片」toggle now survives closing and reopening the side panel: the host's session metadata (used to restore tabs) previously ignored the `pasteImage` field, so a tab switched to "off" came back on after a panel restart. It is now accepted in `hello` / `session_meta`, persisted with the session, returned in `sessions_list`, and defaults to on.
-- per-tab 的「粘贴剪贴板图片」开关现在能在侧栏重开后保留：host 用于恢复 Tab 的会话元数据过去不认识 `pasteImage` 字段，关掉的 tab 重开面板后又变回开。现在 `hello` / `session_meta` 会接收该字段、随会话持久化，并在 `sessions_list` 里回传；默认仍为开。
-
+- The per-tab「粘贴剪贴板图片」toggle is saved with the session, so a tab switched off stays off after the side panel is reopened (it still defaults to on).
+- per-tab 的「粘贴剪贴板图片」开关随会话保存，关掉的标签页重开侧栏后仍是关（默认仍为开）。
 - Chinese punctuation via macOS Pinyin now actually commits in the terminal: pressing
   `\` `,` `.` `;` `'` `[` `]` `-` `=` `` ` `` `/` (with or without Shift) in Chinese
   mode used to emit the raw ASCII symbol because these keydowns carry the real
