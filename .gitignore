@@ -17,7 +17,7 @@ dist/
 host/host-manifest.json
 host/run-host.bat
 host/run-host.sh
-host/host-debug.log
+host/host-debug.log*
 host/browser-audit.jsonl*
 
 # Browser profiles and local diagnostics may contain login state or page data

@@ -28,6 +28,7 @@ function updateSessionMeta(sid, patch = {}) {
     shell: "auto",
     renamed: false,
     punctCompat: false,
+    pasteImage: true, // per-tab「粘贴剪贴板图片」，默认开；随会话持久化以便侧栏重开后保留
     createdAt: Date.now(),
   }
   const next = {
@@ -36,6 +37,7 @@ function updateSessionMeta(sid, patch = {}) {
     ...(typeof patch.title === "string" && patch.title.trim() ? { title: patch.title.trim().slice(0, 80) } : {}),
     ...(typeof patch.renamed === "boolean" ? { renamed: patch.renamed } : {}),
     ...(typeof patch.punctCompat === "boolean" ? { punctCompat: patch.punctCompat } : {}),
+    ...(typeof patch.pasteImage === "boolean" ? { pasteImage: patch.pasteImage } : {}),
   }
   sessionMeta.set(sid, next)
   return next

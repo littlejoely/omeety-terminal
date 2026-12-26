@@ -122,8 +122,8 @@ function makeSid() {
 function persistTabMeta(sid) {
   const t = tabs.get(sid)
   if (!t) return
-  // pasteImage：host 的 updateSessionMeta 白名单目前只认 punctCompat 等已知字段，会忽略此项——
-  // 随消息带上是为了向后兼容（host 哪天放行即自动持久化）；侧栏存活期间状态始终以 tabs 表为准。
+  // pasteImage：host 的 updateSessionMeta 已收录该字段并随会话持久化（sessions_list 会回传），
+  // 侧栏重开后按 host 回传值恢复；侧栏存活期间状态始终以 tabs 表为准。
   send({ type: "session_meta", sid, title: t.title, renamed: t.renamed, punctCompat: t.punctCompat, pasteImage: t.pasteImage })
 }
 
@@ -336,6 +336,18 @@ function startRename(sid) {
   el.addEventListener("blur", onBlur)
   el.addEventListener("keydown", onKey)
 }
+// 贴图键的展示名按平台：Mac 上 Cmd+V，其它平台 Ctrl+V
+function pasteKeyLabel() {
+  let uaPlat = null
+  try {
+    uaPlat = navigator.userAgentData?.platform || null
+  } catch {
+    /* ignore */
+  }
+  const isMac = uaPlat === "macOS" || (navigator.platform || "").startsWith("Mac")
+  return isMac ? "Cmd+V" : "Ctrl+V"
+}
+
 function openTabMenu(x, y, sid) {
   closeTabMenu()
   const t = tabs.get(sid)
@@ -356,17 +368,18 @@ function openTabMenu(x, y, sid) {
     flashStatus(t.punctCompat ? `「${t.title}」已开启 codex 标点兼容` : `「${t.title}」已关闭标点兼容`)
     closeTabMenu()
   }
-  // 「Cmd+V 粘贴剪贴板图片」（per-tab，默认开）：剪贴板只有图片时，粘贴键改发 ^V(0x16)
-  // 给运行中的程序（claude code 自己读系统剪贴板贴图）。关掉则与原有行为完全一致。
+  // 「粘贴剪贴板图片」（per-tab，默认开，文案按平台显示 Cmd+V / Ctrl+V）：剪贴板只有图片时，
+  // 粘贴键/右键改发 ^V(0x16) 给运行中的程序（claude code 自己读系统剪贴板贴图）。关掉则与原有行为完全一致。
+  const keyLabel = pasteKeyLabel()
   const pi = document.createElement("button")
   pi.className = "ctx-toggle" + (t.pasteImage ? " on" : "")
-  pi.textContent = (t.pasteImage ? "✓ " : "") + "Cmd+V 粘贴剪贴板图片"
-  pi.title = "剪贴板里只有图片（没复制过文字）时，Cmd+V / Ctrl+V 改为向终端里的程序发一个 ^V，由 claude code 这类程序自己读系统剪贴板贴图。关掉后粘贴行为与原来完全一致。"
+  pi.textContent = (t.pasteImage ? "✓ " : "") + keyLabel + " 粘贴剪贴板图片"
+  pi.title = `剪贴板里只有图片（没复制过文字）时，${keyLabel} 或右键粘贴改为向终端里的程序发一个 ^V，由 claude code 这类程序自己读系统剪贴板贴图。关掉后粘贴行为与原来完全一致。`
   pi.onclick = () => {
     t.pasteImage = !t.pasteImage
     t.term?.setPasteImage?.(t.pasteImage)
     persistTabMeta(sid)
-    flashStatus(t.pasteImage ? `「${t.title}」已开启粘贴剪贴板图片` : `「${t.title}」已关闭粘贴剪贴板图片`)
+    flashStatus(t.pasteImage ? `「${t.title}」已开启 ${keyLabel} 粘贴剪贴板图片` : `「${t.title}」已关闭 ${keyLabel} 粘贴剪贴板图片`)
     closeTabMenu()
   }
   m.append(rn, pc, pi)

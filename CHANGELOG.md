@@ -12,6 +12,8 @@ Omeety Terminal 的重要公开变更记录在此处。
 - 粘贴键现在能把剪贴板图片直通给运行中的程序：剪贴板里只有图片（没有 `text/plain`）时，Ctrl+V / Cmd+V / Ctrl+Shift+V / Shift+Insert 改为向 PTY 发一个 `0x16`（`^V`），由 Claude Code 这类程序自己去读系统剪贴板贴图。有文字、空剪贴板、读剪贴板失败一律静默退回原有文字粘贴路径，行为逐字节不变。tab 右键菜单新增 per-tab 开关「Cmd+V 粘贴剪贴板图片」，默认开；回归测试在 `_test/paste-image-cdp.mjs`（21 项，含与改动前构建的逐字节对比）。
 - The Windows installer now also binds Claude Code's image-paste action (`chat:imagePaste`) to `ctrl+v` in `~/.claude/keybindings.json` via a standalone `installer/configure-claude-paste-key.cjs` (called from `configure-agents.cjs`, Windows only): native Windows Claude Code defaults that action to Alt+V, and Alt+V never reaches the program through omeety's ConPTY input (only Ctrl+V's `0x16` does). The script backs up before writing, replaces atomically, preserves every other key, never overwrites an existing `ctrl+v` binding unless `OMEETY_CLAUDE_PASTE_KEY_FORCE=1`, never prints file contents, and can be reverted with `node installer/configure-claude-paste-key.cjs --uninstall`.
 - Windows 安装器现在会顺带把 Claude Code 的贴图动作（`chat:imagePaste`）绑到 `ctrl+v`（独立脚本 `installer/configure-claude-paste-key.cjs`，由 `configure-agents.cjs` 仅在 Windows 上调用）：原生 Windows 上这个动作默认只认 Alt+V，而 Alt+V 在 omeety 的 ConPTY 输入里根本传不到程序（能传进去的只有 Ctrl+V 的 `0x16`）。脚本写 `~/.claude/keybindings.json` 前先备份、原子替换、其余键原样保留；`ctrl+v` 已绑其它动作时默认不覆盖（确认覆盖设 `OMEETY_CLAUDE_PASTE_KEY_FORCE=1`）；绝不打印文件内容；撤销运行 `node installer/configure-claude-paste-key.cjs --uninstall`。
+- Right-click paste (no selection) now goes through the same routing as the paste keys: an image-only clipboard sends the single `^V` when the toggle is on, otherwise text pastes as before. The toggle (and its tooltip / status toast) now shows the platform key — Cmd+V on Mac, Ctrl+V everywhere else.
+- 右键粘贴（无选中）现在与粘贴键走同一套分流：开关开启且剪贴板只有图片时发那一个 `^V`，其余照旧贴文字。开关文案（含悬浮提示与点按后的状态提示）按平台显示——Mac 上是 Cmd+V，其它平台是 Ctrl+V。
 - `omeety_hover` now auto-detects menus/tooltips that appear on hover: after dispatching hover events it waits ~220ms, diffs interactive elements before/after, and returns the newly-revealed items with center coordinates, so the agent can click them directly without an extra `get_page_snapshot`.
 - `omeety_navigate` accepts an optional `waitUntil: "load"`: when set, it polls `chrome.tabs.status` until `complete` (browser-native load detection, no CDP attach needed), so the agent can navigate and continue without a separate `wait_for`.
 - `omeety_hover` 自动探测 hover 才出现的菜单/提示：发完 hover 事件后等待约 220ms，对比前后可交互元素，把新浮现的项（带中心坐标）直接返回，agent 无需再额外 `get_page_snapshot`。
@@ -29,6 +31,9 @@ Omeety Terminal 的重要公开变更记录在此处。
 - `sinceSnapshotId` 摘要改为只覆盖稳定字段（url + interactive 的 uid/role/text），排除 scroll/selection/visibleText。此前摘要随滚动就变，`unchanged` 快路径永不命中；现在页面没变时真能返回 `unchanged`，省一整次快照往返。
 
 ### Fixed / 修复
+
+- The per-tab「粘贴剪贴板图片」toggle now survives closing and reopening the side panel: the host's session metadata (used to restore tabs) previously ignored the `pasteImage` field, so a tab switched to "off" came back on after a panel restart. It is now accepted in `hello` / `session_meta`, persisted with the session, returned in `sessions_list`, and defaults to on.
+- per-tab 的「粘贴剪贴板图片」开关现在能在侧栏重开后保留：host 用于恢复 Tab 的会话元数据过去不认识 `pasteImage` 字段，关掉的 tab 重开面板后又变回开。现在 `hello` / `session_meta` 会接收该字段、随会话持久化，并在 `sessions_list` 里回传；默认仍为开。
 
 - Chinese punctuation via macOS Pinyin now actually commits in the terminal: pressing
   `\` `,` `.` `;` `'` `[` `]` `-` `=` `` ` `` `/` (with or without Shift) in Chinese

@@ -134,5 +134,14 @@ assert.match(host, /type: "pong"/)
 assert.match(host, /type: "session_reset"/)
 assert.match(background, /outputBuf\.clear\(msg\.sid \|\| "default"\)/)
 assert.match(sidepanel, /msg\?\.type === "session_reset"/)
+// pasteImage（per-tab「粘贴剪贴板图片」）随会话持久化：host 白名单收录、回传、默认开；
+// 侧栏 persistTabMeta 随 session_meta 带上、按平台显示菜单文案；终端两条粘贴入口共用 routePaste。
+assert.match(host, /pasteImage: true, \/\/ per-tab「粘贴剪贴板图片」/)
+assert.match(host, /typeof patch\.pasteImage === "boolean" \? \{ pasteImage: patch\.pasteImage \} : \{\}/)
+assert.match(sidepanel, /pasteImage: t\.pasteImage/)
+assert.match(sidepanel, /pasteImage: session\.pasteImage !== false/)
+assert.match(sidepanel, /function pasteKeyLabel/)
+assert.match(terminal, /const routePaste = \(\) => \{/)
+assert.match(terminal, /routePaste\(\)/)
 
 console.log("PASS extension runtime: scoped UID + semantic verification + session recovery + coalesced tab renderer handoff")

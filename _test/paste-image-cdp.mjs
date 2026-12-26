@@ -11,6 +11,9 @@
 //   M13      空剪贴板（无类型）→ 不发
 //   M14      恢复默认实现（read() 失败）→ 退回文字粘贴
 //   M15/M16  tab 开关关闭 → 与原行为一致；再打开 → 恢复 \x16
+//   M17      右键粘贴（无选中）+ 只有图片 → 恰好一个 \x16（与粘贴键共用 routePaste 分流）
+//   M18      开关关闭 + 右键粘贴 + 只有图片 → 不发（退回读文字路径）
+//   M19      右键粘贴 + 有文字 → bracketed paste 照旧
 //   B01-B06  用 git show main:extension/terminal.js 取改动前版本跑对照（?base= 动态 import），
 //            断言文字路径/确认逻辑/复制/搜索/右键逐字节一致，图片场景改动前确实什么都不发。
 // 剪贴板替身：页面内用 JS 替换 navigator.clipboard 的 readText/writeText/read（read 恒抛错），
@@ -399,6 +402,36 @@ await gap();
   const s = await snap();
   expectEq("M16 开关重新打开 + 图片 → 恢复发 \\x16", s.delivered, ["\x16"]);
 }
+// M17 右键粘贴（无选中）+ 只有图片 → 恰好一个 \x16（与粘贴键同一 routePaste 分流）
+await gap();
+{
+  await reset(); await focus(); await setTypes(["image/png"]); await setText("");
+  await evalJs(`document.getElementById('t').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));true`);
+  await sleep(350);
+  const s = await snap();
+  expectEq("M17 右键粘贴 + 只有图片 → 恰好一个 \\x16", s.delivered, ["\x16"]);
+}
+// M18 开关关闭 + 右键粘贴 + 只有图片 → 不发（退回读文字路径，文字为空 → 什么都不发）
+await gap();
+{
+  await reset(); await focus(); await setTypes(["image/png"]); await setText("");
+  await evalJs(`window.__api.setPasteImage(false);true`);
+  await evalJs(`document.getElementById('t').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));true`);
+  await sleep(350);
+  const s = await snap();
+  expectEq("M18 开关关闭 + 右键粘贴 + 只有图片 → 什么都不发", s.delivered, []);
+  await evalJs(`window.__api.setPasteImage(true);true`); // 恢复默认开，别影响后续场景
+}
+// M19 右键粘贴 + 有文字 → 照旧 bracketed paste
+await gap();
+{
+  await reset(); await focus(); await setTypes(["text/plain"]); await setText("右键文字");
+  await enable2004();
+  await evalJs(`document.getElementById('t').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));true`);
+  await sleep(350);
+  const s = await snap();
+  expectEq("M19 右键粘贴 + 有文字 → bracketed paste 照旧", s.delivered, [BP_OPEN + "右键文字" + BP_CLOSE]);
+}
 
 // ============ 第二部分：改动前基线（main 的 terminal.js，?base= 动态 import）============
 if (baselineUrl) {
@@ -456,6 +489,15 @@ if (baselineUrl) {
     await sleep(350);
     const s = await snap();
     expectEq("B05 基线：右键粘贴 == M12（逐字节一致）", s.delivered, m12Delivered);
+  }
+  await gap();
+  // B06 基线：右键粘贴 + 只有图片（读类型默认失败）→ 什么都不发（改动前行为）
+  {
+    await reset(); await focus(); await setText("");
+    await evalJs(`document.getElementById('t').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}));true`);
+    await sleep(350);
+    const s = await snap();
+    expectEq("B06 基线：右键粘贴 + 图片 → 什么都不发（改动前确实无动作）", s.delivered, []);
   }
 } else {
   console.log("\n[基线] 跳过（未能导出 main 版本）");

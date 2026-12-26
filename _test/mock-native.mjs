@@ -195,7 +195,7 @@ try {
     "PTY 清除 NO_COLOR/非 UTF-8 locale 并声明 256 色/True Color 能力",
   )
 
-  send({ type: "session_meta", sid: "default", title: "恢复测试", renamed: true, punctCompat: true })
+  send({ type: "session_meta", sid: "default", title: "恢复测试", renamed: true, punctCompat: true, pasteImage: false })
   send({ type: "hello", sid: "second", shell: "auto", cols: 90, rows: 30, title: "第二终端" })
   await sleep(300)
   send({ type: "list_sessions" })
@@ -203,6 +203,14 @@ try {
   const restored = nativeMessages.filter((m) => m.type === "sessions_list").at(-1)?.sessions || []
   ok(restored.length === 2, `会话清单恢复 2 个 PTY（实际 ${restored.length}）`)
   ok(restored.some((s) => s.sid === "default" && s.title === "恢复测试" && s.punctCompat), "会话标题与兼容设置可恢复")
+  ok(
+    restored.some((s) => s.sid === "default" && s.pasteImage === false),
+    "session_meta 的 pasteImage=false 被 host 持久化并回传",
+  )
+  ok(
+    restored.some((s) => s.sid === "second" && s.pasteImage === true),
+    "hello 未带 pasteImage 的会话按默认开（true）回传",
+  )
   send({ type: "shutdown", sid: "second" })
 
   const httpClient = new Client({ name: "omeety-mock-client", version: "1.0.0" })
