@@ -8,6 +8,18 @@ node_bin="$(command -v node 2>/dev/null || true)"
 nm_name="com.omeety.terminal"
 user_home="${OMEETY_HOME:-${HOME}}"
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  for label in com.omeety.hostd com.omeety.spawnd; do
+    launchctl bootout "gui/$(id -u)/${label}" 2>/dev/null || true
+    plist="${user_home}/Library/LaunchAgents/${label}.plist"
+    if [[ -f "${plist}" ]]; then
+      rm "${plist}"
+      echo "✓ 已移除 ${plist}"
+    fi
+  done
+  rm -f "${user_home}/.omeety/hostd.sock" "${user_home}/.omeety/spawnd.sock"
+fi
+
 for browser_dir in \
   "${user_home}/Library/Application Support/Google/Chrome" \
   "${user_home}/Library/Application Support/Microsoft Edge" \

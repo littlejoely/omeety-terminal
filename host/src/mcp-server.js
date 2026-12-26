@@ -163,10 +163,14 @@ export function startMcpHttp({ port, nmSend }) {
 
   // SW 回收窗口期：旧 host 可能还没退出（看门狗会在 25s 内让它退），此时绑端口会 EADDRINUSE。
   // 不能 exit（会连 PTY 一起杀，终端就废了）→ 过 2s 重试，直到旧 host 退掉抢到端口。PTY 始终活着。
+  // 端口也可能被第三方长期占用（如 tailscaled 抓了本地口）→ 前 15 次（30s，盖住 25s 看门狗）守原端口，
+  // 之后每 5 次偏移 +1 逃生，最多 +7；绑定成功按实际端口上报。
+  const attemptPort = (n) => port + Math.max(0, Math.min(7, Math.ceil((n - 14) / 5)))
   function listenWithRetry(attempt = 0) {
-    const server = app.listen(port, "127.0.0.1", () => {
-      log("mcp listening", port, attempt > 0 ? "(retry#" + attempt + ")" : "")
-      console.error(`[mcp] HTTP on http://127.0.0.1:${port}/mcp (legacy SSE: /sse)`)
+    const tryPort = attemptPort(attempt)
+    const server = app.listen(tryPort, "127.0.0.1", () => {
+      log("mcp listening", tryPort, attempt > 0 ? "(retry#" + attempt + ")" : "")
+      console.error(`[mcp] HTTP on http://127.0.0.1:${tryPort}/mcp (legacy SSE: /sse)`)
       // 只有真正抢到 MCP 端口的 host 才恢复任务。扩展热重载时新旧 host 会短暂并存，
       // 若在 listen 前恢复，两边会同时写同一批分块文件。
       if (!resumedDownloads) {
@@ -175,9 +179,9 @@ export function startMcpHttp({ port, nmSend }) {
       }
     })
     server.on("error", (e) => {
-      log("mcp listen ERROR", e?.code, "attempt=" + attempt)
+      log("mcp listen ERROR", e?.code, "port=" + tryPort, "attempt=" + attempt)
       console.error(`[mcp] listen error: ${e.code} — ${e.message}`)
-      if (e?.code === "EADDRINUSE" && attempt < 30) {
+      if (e?.code === "EADDRINUSE" && attempt < 50) {
         setTimeout(() => listenWithRetry(attempt + 1), 2000)
       }
     })

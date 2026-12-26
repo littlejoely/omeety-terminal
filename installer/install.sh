@@ -27,6 +27,14 @@ clear_project_quarantine() {
   fi
 }
 
+clear_owned_quarantine() {
+  command -v xattr >/dev/null 2>&1 || return 0
+  for owned_path in "$@"; do
+    [[ -e "${owned_path}" ]] || continue
+    xattr -d com.apple.quarantine "${owned_path}" 2>/dev/null || true
+  done
+}
+
 step "清理浏览器下载隔离标记"
 clear_project_quarantine
 ok "Omeety 项目目录已就绪"
@@ -82,26 +90,86 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     print '  <key>ProcessType</key><string>Interactive</string>'
     print '</dict></plist>'
   } > "${spawnd_plist}"
+  clear_owned_quarantine "${spawnd_plist}"
   spawnd_label="com.omeety.spawnd"
   if ! plutil -lint "${spawnd_plist}" >/dev/null 2>&1; then
     print -u2 "spawnd plist 生成异常，跳过守护安装。终端仍可用（走进程内 PTY）。"
   else
-    launchctl bootout "gui/$(id -u)/${spawnd_label}" 2>/dev/null || true
-    if ! launchctl bootstrap "gui/$(id -u)" "${spawnd_plist}"; then
-      print -u2 "spawnd bootstrap 失败（日志：${omeety_dir}/spawnd.log）。终端仍可用（走进程内 PTY）。"
+    spawnd_sock="${omeety_dir}/spawnd.sock"
+    if launchctl print "gui/$(id -u)/${spawnd_label}" >/dev/null 2>&1 && [[ -S "${spawnd_sock}" ]]; then
+      # 安装器可能正运行在 Omeety PTY 中。重启 spawnd 会杀掉承载安装器的
+      # 当前 Shell，因此健康实例保持原位；更新后的 plist 在下次登录时生效。
+      ok "spawnd 已在运行，保持现有 PTY 不断线（${spawnd_sock}）"
     else
-      launchctl kickstart -k "gui/$(id -u)/${spawnd_label}" 2>/dev/null || true
-      spawnd_sock="${omeety_dir}/spawnd.sock"
-      spawnd_up=0
+      launchctl bootout "gui/$(id -u)/${spawnd_label}" 2>/dev/null || true
+      if ! launchctl bootstrap "gui/$(id -u)" "${spawnd_plist}"; then
+        print -u2 "spawnd bootstrap 失败（日志：${omeety_dir}/spawnd.log）。终端仍可用（走进程内 PTY）。"
+      else
+        spawnd_up=0
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          [[ -S "${spawnd_sock}" ]] && { spawnd_up=1; break; }
+          sleep 0.5
+        done
+        if (( spawnd_up )); then
+          ok "spawnd 已运行（${spawnd_sock}）"
+        else
+          print -u2 "spawnd 未就绪（日志：${omeety_dir}/spawnd.log）。终端仍可用（走进程内 PTY）。"
+        fi
+      fi
+    fi
+  fi
+
+  step "安装 Native Host 守护（hostd）"
+  # Chrome 侧只保留系统 nc 转发原始 stdio；真正的 Node Native Host 必须由
+  # launchd 创建，否则 Node/原生模块仍会继承 Chrome 的 App Data/Gatekeeper 责任链。
+  hostd_entry="${host_dir}/src/hostd.js"
+  hostd_sock="${omeety_dir}/hostd.sock"
+  hostd_log="${omeety_dir}/hostd.log"
+  hostd_plist="${user_home}/Library/LaunchAgents/com.omeety.hostd.plist"
+  hostd_label="com.omeety.hostd"
+  {
+    print '<?xml version="1.0" encoding="UTF-8"?>'
+    print '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    print '<plist version="1.0"><dict>'
+    print '  <key>Label</key><string>com.omeety.hostd</string>'
+    printf '  <key>ProgramArguments</key><array><string>%s</string><string>%s</string></array>\n' "${node_bin}" "${hostd_entry}"
+    print '  <key>RunAtLoad</key><true/>'
+    print '  <key>KeepAlive</key><true/>'
+    print '  <key>ProcessType</key><string>Interactive</string>'
+    print '  <key>ThrottleInterval</key><integer>2</integer>'
+    print '  <key>EnvironmentVariables</key><dict>'
+    printf '    <key>HOME</key><string>%s</string>\n' "${user_home}"
+    printf '    <key>PATH</key><string>%s</string>\n' "${PATH}"
+    printf '    <key>OMEETY_HOSTD_SOCK</key><string>%s</string>\n' "${hostd_sock}"
+    printf '    <key>OMEETY_HOSTD_LOG</key><string>%s</string>\n' "${hostd_log}"
+    print '  </dict>'
+    printf '  <key>StandardOutPath</key><string>%s</string>\n' "${hostd_log}"
+    printf '  <key>StandardErrorPath</key><string>%s</string>\n' "${hostd_log}"
+    print '</dict></plist>'
+  } > "${hostd_plist}"
+  clear_owned_quarantine "${hostd_plist}"
+  if ! plutil -lint "${hostd_plist}" >/dev/null 2>&1; then
+    print -u2 "hostd plist 生成异常，已停止安装；不会回退到 Chrome 直接启动 Node。"
+    exit 1
+  fi
+  if launchctl print "gui/$(id -u)/${hostd_label}" >/dev/null 2>&1 && [[ -S "${hostd_sock}" ]]; then
+    ok "hostd 已在运行，保持当前浏览器连接（${hostd_sock}）"
+  else
+    launchctl bootout "gui/$(id -u)/${hostd_label}" 2>/dev/null || true
+    if ! launchctl bootstrap "gui/$(id -u)" "${hostd_plist}"; then
+      print -u2 "hostd bootstrap 失败（日志：${hostd_log}）。已停止安装。"
+      exit 1
+    else
+      hostd_up=0
       for i in 1 2 3 4 5 6 7 8 9 10; do
-        [[ -S "${spawnd_sock}" ]] && { spawnd_up=1; break; }
+        [[ -S "${hostd_sock}" ]] && { hostd_up=1; break; }
         sleep 0.5
       done
-      if (( spawnd_up )); then
-        ok "spawnd 已运行（${spawnd_sock}）"
-      else
-        print -u2 "spawnd 未就绪（日志：${omeety_dir}/spawnd.log）。终端仍可用（走进程内 PTY）。"
+      if (( ! hostd_up )); then
+        print -u2 "hostd 未就绪（日志：${hostd_log}）。已停止安装。"
+        exit 1
       fi
+      ok "hostd 已运行（${hostd_sock}）"
     fi
   fi
 fi
@@ -109,9 +177,20 @@ fi
 step "生成 Native Messaging 启动脚本"
 {
   print '#!/bin/zsh'
-  printf 'exec %q %q\n' "${node_bin}" "${bootstrap}"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    printf 'sock=%q\n' "${hostd_sock}"
+    print 'if [[ ! -S "${sock}" ]]; then'
+    print '  /bin/launchctl kickstart -k "gui/$(id -u)/com.omeety.hostd" >/dev/null 2>&1 || true'
+    print '  for _ in {1..30}; do [[ -S "${sock}" ]] && break; /bin/sleep 0.1; done'
+    print 'fi'
+    print '[[ -S "${sock}" ]] || exit 69'
+    print 'exec /usr/bin/nc -U "${sock}"'
+  else
+    printf 'exec %q %q\n' "${node_bin}" "${bootstrap}"
+  fi
 } > "${run_host}"
 chmod 755 "${run_host}"
+clear_owned_quarantine "${run_host}"
 chmod 755 "${host_dir}/bin/omeety.js"
 ok "${run_host}"
 
@@ -127,6 +206,7 @@ fs.writeFileSync(out, JSON.stringify({
   allowed_origins: [`chrome-extension://${extensionId}/`],
 }, null, 2) + "\n")
 ' "${manifest_source}" "${nm_name}" "${run_host}" "${extension_id}"
+clear_owned_quarantine "${manifest_source}"
 
 registered=0
 for browser_dir in \
@@ -137,6 +217,7 @@ for browser_dir in \
     target_dir="${browser_dir}/NativeMessagingHosts"
     mkdir -p "${target_dir}"
     cp "${manifest_source}" "${target_dir}/${nm_name}.json"
+    clear_owned_quarantine "${target_dir}/${nm_name}.json"
     ok "${target_dir}/${nm_name}.json"
     registered=$((registered + 1))
   fi

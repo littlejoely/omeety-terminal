@@ -18,12 +18,16 @@ class DownloadCancelledError extends Error {
   }
 }
 
-function defaultStateDirectory() {
+export function defaultStateDirectory() {
   if (process.env.OMEETY_DOWNLOAD_STATE_DIR) return path.resolve(process.env.OMEETY_DOWNLOAD_STATE_DIR)
   if (process.platform === "win32") {
     return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Omeety Terminal", "downloads")
   }
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Omeety Terminal", "downloads")
+  // Keep native-host state out of macOS' protected App Data namespace. A
+  // launchd-owned Node host has no app bundle identity, and touching
+  // ~/Library/Application Support lazily (for example on the first browser
+  // action or download) causes macOS to present a recurring privacy prompt.
+  if (process.platform === "darwin") return path.join(os.homedir(), ".omeety", "state", "downloads")
   return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "omeety-terminal", "downloads")
 }
 

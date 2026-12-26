@@ -8,7 +8,13 @@ function defaultAuditPath() {
     return path.join(process.env.LOCALAPPDATA, "Omeety Terminal", "browser-audit.jsonl")
   }
   if (process.platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Application Support", "Omeety Terminal", "browser-audit.jsonl")
+    // Do not use ~/Library/Application Support here. The native host is a
+    // standalone Node process rather than an app bundle, so recent macOS
+    // releases classify a delayed audit write there as access to another
+    // app's data and show a recurring "node wants to access other apps'
+    // data" prompt. ~/.omeety is already the host's private runtime root and
+    // is outside the protected App Data namespace.
+    return path.join(os.homedir(), ".omeety", "state", "browser-audit.jsonl")
   }
   return path.join(os.homedir(), ".local", "state", "omeety-terminal", "browser-audit.jsonl")
 }

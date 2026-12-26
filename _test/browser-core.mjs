@@ -9,6 +9,11 @@ import { TargetRegistry } from "../host/src/browser-core/target-registry.js"
 
 const root = path.join(os.tmpdir(), `omeety-browser-core-${process.pid}`)
 const auditStore = new AuditStore({ filePath: path.join(root, "audit.jsonl"), maxBytes: 4096 })
+if (process.platform === "darwin" && !process.env.OMEETY_BROWSER_AUDIT_PATH) {
+  const defaultAuditStore = new AuditStore()
+  assert.equal(defaultAuditStore.filePath, path.join(os.homedir(), ".omeety", "state", "browser-audit.jsonl"))
+  assert.equal(defaultAuditStore.filePath.includes(path.join("Library", "Application Support")), false)
+}
 const calls = []
 const core = new BrowserCore({
   auditStore,

@@ -6,7 +6,12 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { DownloadManager } from "../host/src/download-manager.js"
+import { DownloadManager, defaultStateDirectory } from "../host/src/download-manager.js"
+
+if (process.platform === "darwin" && !process.env.OMEETY_DOWNLOAD_STATE_DIR) {
+  assert.equal(defaultStateDirectory(), path.join(os.homedir(), ".omeety", "state", "downloads"))
+  assert.equal(defaultStateDirectory().includes(path.join("Library", "Application Support")), false)
+}
 
 const payload = Buffer.alloc(9 * 1024 * 1024 + 137)
 for (let index = 0; index < payload.length; index++) payload[index] = index % 251
