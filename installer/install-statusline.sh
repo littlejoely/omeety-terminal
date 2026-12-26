@@ -15,6 +15,9 @@
 
 set -u
 
+# 临时文件和新建的 settings.json 里可能有密钥：创建的那一刻起就不让其他人读到
+umask 077
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 user_home="${OMEETY_HOME:-${HOME}}"
 claude_dir="${user_home}/.claude"
@@ -91,11 +94,11 @@ install_script_file() {
 main_install() {
   # 前提：需要 jq，且能看出这台机器有 Claude Code（.claude 目录或 claude 命令）
   if ! command -v jq >/dev/null 2>&1; then
-    say "没检测到 Claude Code 或缺少 jq，已跳过状态栏；装好后可以单独运行 installer/install-statusline.sh。"
+    say "缺少 jq，已跳过状态栏；装好 jq 后可以单独运行 installer/install-statusline.sh。"
     return 0
   fi
   if [[ ! -d "$claude_dir" ]] && ! command -v claude >/dev/null 2>&1; then
-    say "没检测到 Claude Code 或缺少 jq，已跳过状态栏；装好后可以单独运行 installer/install-statusline.sh。"
+    say "没检测到 Claude Code，已跳过状态栏；装好后可以单独运行 installer/install-statusline.sh。"
     return 0
   fi
 

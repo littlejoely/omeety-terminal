@@ -144,13 +144,13 @@ fi
 
 # ---- 场景 5：settings.json 不是合法 JSON → 不动、有提示、内容不外泄 ----
 FAKE="$WORK/h5"; mkdir -p "$FAKE/.claude"
-printf '{ "api_key": "sk-test-SECRET-12345", broken\n' >"$FAKE/.claude/settings.json"
+printf '{ "api_key": "PLACEHOLDER-NOT-A-REAL-KEY-12345", broken\n' >"$FAKE/.claude/settings.json"
 S_BEFORE="$(hash_of "$FAKE/.claude/settings.json")"
 run_case "$FAKE" s5
 rc="$(rc_of s5)"
 S_AFTER="$(hash_of "$FAKE/.claude/settings.json")"
 LEAK=0
-assert_no_leak s5 "sk-test-SECRET-12345" && assert_no_leak s5 "api_key" || LEAK=1
+assert_no_leak s5 "PLACEHOLDER-NOT-A-REAL-KEY-12345" && assert_no_leak s5 "api_key" || LEAK=1
 HINT=0
 grep -q "不是合法 JSON" "$WORK/s5.out" && HINT=1
 if [[ "$rc" == "1" ]] && [[ "$S_BEFORE" == "$S_AFTER" ]] && [[ "$LEAK" == "0" ]] && [[ "$HINT" == "1" ]]; then
