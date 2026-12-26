@@ -230,6 +230,13 @@ fi
 step "配置 Claude / Codex / Kimi 的 MCP"
 "${node_bin}" "${script_dir}/configure-agents.cjs" "${mcp_url}"
 
+step "安装 Claude Code 状态栏"
+if [[ "${OMEETY_NO_STATUSLINE:-0}" == "1" ]]; then
+  print "OMEETY_NO_STATUSLINE=1，已跳过状态栏。"
+elif ! "${script_dir}/install-statusline.sh"; then
+  print -u2 "状态栏安装未完成，不影响 Omeety 本体；可稍后单独运行 installer/install-statusline.sh。"
+fi
+
 print ""
 print -P "%F{green}安装完成。%f"
 print "下一步："

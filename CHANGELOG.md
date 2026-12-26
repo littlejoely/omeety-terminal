@@ -14,6 +14,8 @@ Omeety Terminal 的重要公开变更记录在此处。
 - `omeety_navigate` 新增可选 `waitUntil: "load"`：传入则轮询 `chrome.tabs.status` 至 `complete`（浏览器原生 load 判定，无需 attach CDP），agent 导航后可直接继续，省一次 `wait_for`。
 - Omeety now scopes all browser automation to the window its side panel opens in. Snapshots, navigation, clicks, `open_tab`, and the 选取 picker act only on that window; new pages open there too — work in another window is never disturbed. No UI, no toggle: open the side panel in a window and omeety works there, period. The side panel auto-reconnects on SW restart and re-reports its window. With no panel reporting a window it falls back to the old "follow focus" behavior.
 - omeety 现在只在「侧栏所在窗口」干活——快照、导航、点击、`open_tab`、选取都只作用该窗口，新页面也只开到该窗口，另一个窗口的工作不受打扰。无按钮、无切换：侧栏开在哪，omeety 就在哪干。侧栏断线/SW 重启会自动重连并重新上报所在窗口。没有任何侧栏上报窗口时回退到原来的「跟随焦点」行为。
+- The macOS installer now also sets up an optional Claude Code status line via a standalone `installer/install-statusline.sh` (skippable with `OMEETY_NO_STATUSLINE=1`, removable with `--uninstall`): it installs `~/.claude/statusline.sh` (line 1: model · dot progress bar + percentage; line 2: project · git branch; requires `jq`) and merges a `statusLine` entry into `~/.claude/settings.json`, preserving all other keys with a timestamped backup and never printing the file's contents; an existing `statusLine` pointing at another command is left alone unless `OMEETY_STATUSLINE_FORCE=1`.
+- macOS 安装器现在会顺带装一个可选的 Claude Code 状态栏，由独立的 `installer/install-statusline.sh` 完成（`OMEETY_NO_STATUSLINE=1` 跳过，`--uninstall` 卸载）：安装 `~/.claude/statusline.sh`（第一行：模型 · 圆点进度条 百分比；第二行：项目 · git 分支；依赖 `jq`），并把 `statusLine` 合并进 `~/.claude/settings.json`——其余键原样保留、改动前生成带时间戳的备份、绝不打印文件内容；已有 `statusLine` 指向其它命令时默认不动，确认替换设 `OMEETY_STATUSLINE_FORCE=1`。
 
 ### Performance / 性能
 

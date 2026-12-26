@@ -94,6 +94,24 @@ Claude Code 与 Kimi Code 配置；修改前会生成带时间戳的备份。
 如果遇到没有文字的图标或复杂控件，点击侧栏的“选取”，连续选择页面元素后按 Enter；
 Omeety 会把稳定引用和简洁摘要交给当前 Agent，不会自动提交命令。
 
+### Claude Code 状态栏（可选）
+
+macOS 安装器最后会顺带装一个 Claude Code 状态栏（依赖 `jq`）：
+
+- 第一行：模型 · ●○ 进度条 百分比
+- 第二行：项目 · git 分支
+
+不想让它动 `~/.claude`，安装前设 `OMEETY_NO_STATUSLINE=1`；也可以之后单独安装或卸载：
+
+```bash
+./installer/install-statusline.sh             # 单独安装
+./installer/install-statusline.sh --uninstall # 卸载
+```
+
+安装只新增 `~/.claude/statusline.sh`，并在 `~/.claude/settings.json` 里合并一个
+`statusLine` 键；其余配置原样保留，改动前会生成带时间戳的备份。已有指向其它命令的
+`statusLine` 时默认不覆盖，确认替换请设 `OMEETY_STATUSLINE_FORCE=1`。
+
 ## 为什么不是普通 Browser MCP
 
 | | Omeety Terminal | 独立 Browser MCP / 自动化进程 |

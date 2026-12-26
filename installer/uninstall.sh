@@ -63,4 +63,6 @@ for (const dir of [".codex", ".kimi-code"]) {
 NODE
 fi
 
+"${script_dir}/install-statusline.sh" --uninstall || true
+
 echo "卸载完成。扩展目录、依赖和备份文件均已保留。"
