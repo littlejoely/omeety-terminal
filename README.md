@@ -112,6 +112,26 @@ macOS 安装器最后会顺带装一个 Claude Code 状态栏（依赖 `jq`）�
 `statusLine` 键；其余配置原样保留，改动前会生成带时间戳的备份。已有指向其它命令的
 `statusLine` 时默认不覆盖，确认替换请设 `OMEETY_STATUSLINE_FORCE=1`。
 
+### 粘贴剪贴板图片
+
+终端里的粘贴键（Mac 上 Cmd+V 或 Ctrl+V，Windows 和 Linux 上 Ctrl+V）在剪贴板里
+**只有图片**（没有复制过文字）时，不再尝试读文字，而是向终端里运行中的程序发一个
+`^V`（Ctrl+V 字节），由程序自己去读系统剪贴板贴图——Claude Code 支持这个动作，
+`codex` 等其它程序收到后与原行为一致（什么都不发生）。剪贴板里有文字时照旧贴文字。
+每个标签页可单独开关：右键点标签页 →「粘贴剪贴板图片」，默认开。
+
+Windows 安装器会顺带把 Claude Code 的贴图键（`chat:imagePaste`）绑到 Ctrl+V：
+原生 Windows 上它默认只认 Alt+V，而 Alt+V 在 omeety 的终端里传不进去（ConPTY 只认
+Ctrl+V 的 `0x16`）。这一步由 `installer/configure-claude-paste-key.cjs` 写
+`~/.claude/keybindings.json`，改前备份、其余键原样保留；想撤销就运行：
+
+```bash
+node installer/configure-claude-paste-key.cjs --uninstall
+```
+
+如果你的 `ctrl+v` 已经绑了别的动作，安装器不会覆盖；确认替换请设
+`OMEETY_CLAUDE_PASTE_KEY_FORCE=1`（或运行时加 `--force`）。
+
 ## 为什么不是普通 Browser MCP
 
 | | Omeety Terminal | 独立 Browser MCP / 自动化进程 |

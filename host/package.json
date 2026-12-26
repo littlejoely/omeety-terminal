@@ -11,7 +11,7 @@
   "scripts": {
     "postinstall": "node scripts/fix-node-pty-permissions.cjs",
     "package:release": "node scripts/package-release.mjs",
-    "test": "npm run test:runtime && npm run test:core && npm run test:replay && npm run test:log && npm run test:download && npm run test:hostd && npm run test:spawnd && npm run test:smoke",
+    "test": "npm run test:runtime && npm run test:core && npm run test:replay && npm run test:log && npm run test:download && npm run test:hostd && npm run test:spawnd && npm run test:smoke && npm run test:paste-key",
     "test:runtime": "node ../_test/extension-runtime-regression.mjs",
     "test:core": "node ../_test/browser-core.mjs",
     "test:replay": "node ../_test/output-replay-buffer.mjs",
@@ -19,7 +19,8 @@
     "test:download": "node ../_test/download-manager.mjs",
     "test:hostd": "node --test ../_test/hostd.mjs",
     "test:spawnd": "node ../_test/spawnd.mjs",
-    "test:smoke": "node ../_test/mock-native.mjs"
+    "test:smoke": "node ../_test/mock-native.mjs",
+    "test:paste-key": "node --test ../_test/configure-claude-paste-key.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

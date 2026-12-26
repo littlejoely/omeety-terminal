@@ -86,3 +86,19 @@ for (const [label, dir] of [["codex", ".codex"], ["kimi", ".kimi-code"]]) {
     console.error(`${label}: FAILED`, e.message)
   }
 }
+
+// ---- Claude 贴图键（仅 Windows）：把 chat:imagePaste 绑到 Ctrl+V ----
+// 原生 Windows 上 Claude Code 的贴图默认只认 Alt+V，而 omeety 的 ConPTY 里 Alt+V 传不进
+// 终端（能送进去的只有 0x16 = Ctrl+V），所以装完 MCP 顺手把贴图键也绑到 Ctrl+V。
+// 失败只提示一行，不影响上面的 MCP 配置，也不改变退出码。
+if (process.platform === "win32") {
+  try {
+    const r = require("./configure-claude-paste-key.cjs").install({
+      home: HOME,
+      force: process.env.OMEETY_CLAUDE_PASTE_KEY_FORCE === "1",
+    })
+    console.log(`claude-paste-key: ${r.changed ? "已把 chat:imagePaste 绑定到 Ctrl+V" : r.reason || "无需改动"}`)
+  } catch {
+    console.log("claude-paste-key: 设置失败（不影响 MCP 配置）")
+  }
+}
