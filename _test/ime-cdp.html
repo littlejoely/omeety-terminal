@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>omeety IME CDP 诊断</title>
+<link rel="stylesheet" href="../extension/vendor/xterm.css">
+<script src="../extension/vendor/terminal.bundle.js"></script>
+<style>
+  body{background:#111;color:#eee;margin:0;padding:12px;font-family:system-ui}
+  #t{width:760px;height:360px;background:#000}
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script type="module">
+  import { initTerminal } from '../extension/terminal.js';
+  window.__delivered = [];
+  window.__events = [];
+  const api = initTerminal({
+    hostEl: document.getElementById('t'),
+    send: (msg) => {
+      if (msg && msg.type === 'input') {
+        window.__delivered.push(msg.data);
+        // 模拟真实回显（触发 writeBatch/光标稳定器路径，与真实会话一致）
+        setTimeout(() => { try { term.write(msg.data); } catch { /* ignore */ } }, 4);
+      }
+    },
+    fontSize: 14,
+    onFontSizeChange: () => {},
+    onTitleChange: () => {},
+  });
+  const term = api.term;
+  term.write('ready\r\n> ');
+  window.__api = api;
+  const ta = term.element.querySelector('.xterm-helper-textarea');
+  window.__ta = ta;
+  const rec = (tag) => (e) => {
+    window.__events.push(tag + ':' + (e.key ?? '') + ':' + e.keyCode + ':' + (e.inputType ?? '') + ':comp=' + e.isComposing + ':data=' + (e.data ?? ''));
+  };
+  for (const t of ['keydown', 'keyup', 'keypress']) ta.addEventListener(t, rec(t[0] + ''), true);
+  for (const t of ['compositionstart', 'compositionupdate', 'compositionend']) ta.addEventListener(t, rec('c' + t[10] + t[11]), true);
+  ta.addEventListener('input', rec('i'), false);
+  // —— 合成输入法事件（事件属性与 Chromium 真实派发一致：composed=true、isComposing 随阶段）——
+  // keydown 229 由 CDP 注入，这里的 sequence 只负责 composition 三事件 + input。
+  window.__imeStart = () => {
+    ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
+  };
+  window.__imeUpdate = (text) => {
+    ta.value = text;
+    ta.dispatchEvent(new CompositionEvent('compositionupdate', { data: text, bubbles: true }));
+    ta.dispatchEvent(new InputEvent('input', { data: text, inputType: 'insertCompositionText', isComposing: true, composed: true, bubbles: true }));
+  };
+  // 提交：Chromium 真实顺序 = 先 input(insertText, isComposing=false) 再 compositionend(data=最终文本)
+  window.__imeCommit = (final) => {
+    ta.value = final;
+    ta.dispatchEvent(new InputEvent('input', { data: final, inputType: 'insertText', isComposing: false, composed: true, bubbles: true }));
+    ta.dispatchEvent(new CompositionEvent('compositionend', { data: final, bubbles: true }));
+  };
+  // 取消：值清空，compositionend(data='')，无 insertText input
+  window.__imeCancel = () => {
+    ta.value = '';
+    ta.dispatchEvent(new CompositionEvent('compositionend', { data: '', bubbles: true }));
+  };
+  window.__imeKeydown229 = (code) => {
+    const ev = new KeyboardEvent('keydown', { code: code || 'KeyN', key: 'Process', bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'keyCode', { get: () => 229 });
+    ta.dispatchEvent(ev);
+  };
+  window.__imeKeyup229 = (code) => {
+    const ev = new KeyboardEvent('keyup', { code: code || 'KeyN', key: 'Process', bubbles: true });
+    Object.defineProperty(ev, 'keyCode', { get: () => 229 });
+    ta.dispatchEvent(ev);
+  };
+  // 性能观察用：页面内派发一个小写字母 keydown，量 handler 同步交付耗时
+  window.__keyA = () => {
+    window.__delivered.length = 0;
+    const t0 = performance.now();
+    const ev = new KeyboardEvent('keydown', { code: 'KeyA', key: 'a', bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'keyCode', { get: () => 65 });
+    ta.dispatchEvent(ev);
+    return performance.now() - t0;
+  };
+  window.__ready = true;
+</script>
+</body>
+</html>

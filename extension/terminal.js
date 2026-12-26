@@ -516,6 +516,13 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
     term.focus()
   }
   searchInput.addEventListener("input", () => {
+    // IME 组合中的半截拼音不作搜索词（组合结束才触发真正的 input 事件）
+    if (searchInput.compositionInProgress) return
+    try { search?.findNext(searchInput.value, { ...SEARCH_OPTS, incremental: true }) } catch { /* ignore */ }
+  })
+  searchInput.addEventListener("compositionstart", () => { searchInput.compositionInProgress = true })
+  searchInput.addEventListener("compositionend", () => {
+    searchInput.compositionInProgress = false
     try { search?.findNext(searchInput.value, { ...SEARCH_OPTS, incremental: true }) } catch { /* ignore */ }
   })
   searchInput.addEventListener("keydown", (e) => {
@@ -526,6 +533,8 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
       searchInput.select()
       return
     }
+    // IME 组合中：Enter 是候选确认、Esc 是取消组合，都不是搜索动作，放行给输入法
+    if (e.isComposing || e.keyCode === 229) return
     if (e.key === "Enter") {
       e.preventDefault()
       const q = searchInput.value
@@ -559,11 +568,36 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
   //   · 光标稳定器的 textarea 重定位经验证不影响 IME 交付。
   //   => 最稳的就是 return false（=最初的守卫）。之前 return true / 手动调 _handleAnyTextareaChanges 都会双发。
   // 若你的 IME 仍打不出中文标点，多半是它对这些键不发 229（已知无法在 xterm 层面统一兼容）。
+  // 这批物理键位在中文输入法下各有对应标点（顿号/逗号/句号……），keydown 无法区分中英文，见下方放行分支。
+  const IME_PUNCT_CODES = new Set([
+    "Backslash", "BracketLeft", "BracketRight", "Semicolon", "Quote",
+    "Comma", "Period", "Slash", "Backquote", "Minus", "Equal",
+  ])
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true
 
     if (e.isComposing || e.keyCode === 229) return false
 
+    // —— 中文标点键放行（修复 macOS 简体拼音「、」等标点打不出、出来的是反斜杠等 ASCII）——
+    // 真机抓包（macOS 自带简体拼音，中文状态按 \）：
+    //   keydown{key:"\\", keyCode:220, code:"Backslash", isComposing:false} → 无 keypress/input/composition。
+    // 这类标点键在中文状态下不发 229，keydown 时刻与英文状态完全无法区分（字母键才有 229 组合路径）。
+    // 旧逻辑下 xterm 在 keydown 就把 ASCII 交付并 preventDefault，浏览器因此跳过输入法，「、」永远换不上来。
+    // 修法：这类 keydown 一律 return false（不交付、不 preventDefault），把键还给浏览器默认路径：
+    //   · 英文状态 → 浏览器照常派发 keypress → xterm _keyPress 交付 ASCII（原有路径，单发）；
+    //   · 中文状态 → 输入法拿到键并把标点上屏 → input(insertText) → 下方 IME 兜底补发上屏字符。
+    // 限定无 Ctrl/Alt/Meta（Shift 允许，覆盖 Shift+, →《 这类中文映射）；Dead 组合键除外（仍走 xterm 原逻辑，
+    // 否则 _unprocessedDeadKey 不再置位会破坏组合键序列）；Ctrl+- / Ctrl+= 缩放、Ctrl+\ 等带修饰组合不受影响。
+    // 字母/数字不放行：英文直打仍走 xterm keydown（原行为），中文走 229 组合（原行为）。
+    if (
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      e.key !== "Dead" &&
+      IME_PUNCT_CODES.has(e.code)
+    ) {
+      return false
+    }
 
     // tab 快捷键 Ctrl+Alt+T/W/←/→ 由 sidepanel 在 document 层处理；这里拦截防止 xterm 把它当普通键发进 PTY
     // （尤其 Ctrl+Alt+←/→ 在 readline 是"按词跳"，会意外移动光标）。
@@ -682,6 +716,55 @@ export function initTerminal({ hostEl, send, fontSize: initialFontSize, scrollba
 
     return true
   })
+
+  // —— IME 直接转换兜底（修复 Mac 顿号「、」/ Windows·iOS 双引号 Shift+" 打不出）——
+  // 现象：拼音组合正常，但 IME「直接转换」（无组合过程、直接上屏）的符号全部静默丢失。
+  // 根因在交付层，两段叠加：
+  //   ① xterm 的 _inputEvent 只接受 (!e.composed || !_keyDownSeen) 的 insertText input 事件；
+  //      真实 IME 直接转换的事件序是 keydown(229,"Process") → input(insertText, composed=true) →
+  //      keyup —— input 到达时 _keyDownSeen 仍为 true（keyup 还没来），被 xterm 拒收。
+  //   ② 上游 xterm 本来靠 CompositionHelper.keydown 对 keyCode 229 调 _handleAnyTextareaChanges
+  //      兜底补发；上面 229 守卫的 return false（为修合成双发加的）让 _keyDown 在它之前 abort，
+  //      兜底从此不再运行 → 三条交付路径（keydown/keypress/input）全灭，字符丢失。
+  //      （此前"return false 最稳"的结论来自合成事件测试：合成的 InputEvent composed 默认为
+  //      false，_inputEvent 会接手；真实 Chromium 的 input 事件 composed 恒为 true，不成立。）
+  // 修法：不动 229 守卫（组合路径已被真实验证为单发），补一个 textarea input 监听，只接手
+  // 「xterm 拒收且无人接手」的那一类：insertText、不在组合中、组合器不在组合（组合提交由
+  // compositionend 路径单发）、_keyDownSeen=true（否则 xterm 自己的 _inputEvent 已交付）、
+  // _keyPressHandled=false（否则 keypress 路径已交付）。经 triggerDataEvent 走标准 onData →
+  // PTY 通路，标点兼容（punctCompat）、回显、审计与普通按键完全一致。
+  // 另外两条路径都必须把 helper textarea 清空（程序化赋值不触发 input 事件，无副作用）：
+  //   · 补发路径：上屏字符留在 textarea 里会污染下一次 compositionstart 的 selectionStart
+  //     定位（回归测试里复现过：残留「、」会让下一次上屏的「你好」被截成「好」）；
+  //     若哪天 229 守卫放开，还会被 CompositionHelper._handleAnyTextareaChanges 整段补发。
+  //   · keypress 已交付路径（标点放行后的英文直打、Shift+字母等）：浏览器默认插入已把同一
+  //     字符写进 textarea，xterm 的 _inputEvent 因 _keyDownSeen 拒收、这里因 _keyPressHandled
+  //     跳过——字符已经发出，残留值同样只会成为下一次组合的污染源，清掉。
+  // 回归测试：_test/ime-cdp-harness.mjs（CDP 注入真实事件序：A 英文直打 / B、D 直接转换 /
+  // C 拼音组合 / E 组合取消 / G、H 中文标点放行全集合 / I 英文标点 / J 回归电池 / K punctCompat）。
+  {
+    const bindImeDirectFallback = () => {
+      const textarea = term.textarea || term.element?.querySelector(".xterm-helper-textarea")
+      if (!textarea) return false
+      textarea.addEventListener("input", (e) => {
+        if (e.inputType !== "insertText" || !e.data || e.isComposing) return
+        const core = term._core
+        if (!core?.coreService || core.optionsService?.rawOptions?.screenReaderMode) return
+        if (core._compositionHelper?.isComposing) return // 组合提交：compositionend 路径已单发
+        if (!core._keyDownSeen) return // xterm 的 _inputEvent 已交付（同元素先注册先触发）
+        if (core._keyPressHandled) {
+          textarea.value = "" // keypress 路径已交付，这里只清残留（见上）
+          return
+        }
+        core.coreService.triggerDataEvent(e.data, true)
+        textarea.value = "" // 补发后必须清空，否则残留值污染下一次组合定位（T7）
+      })
+      return true
+    }
+    if (!bindImeDirectFallback()) {
+      console.warn("[omeety] IME 直接转换兜底未挂载：找不到 xterm textarea")
+    }
+  }
 
   // 选中不自动复制——只有 Ctrl+C（见上方 attachCustomKeyEventHandler）才复制。
   // 鼠标选中只是普通的高亮选中，不打扰剪贴板内容。

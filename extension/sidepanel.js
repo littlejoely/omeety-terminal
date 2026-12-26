@@ -323,6 +323,8 @@ function startRename(sid) {
   }
   const onBlur = () => finish(false)
   const onKey = (e) => {
+    // IME 组合中：Enter 是候选确认、Esc 是取消组合，都不是重命名动作，放行给输入法
+    if (e.isComposing || e.keyCode === 229) return
     if (e.key === "Enter") { e.preventDefault(); finish(false) }
     else if (e.key === "Escape") { e.preventDefault(); finish(true) }
   }

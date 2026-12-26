@@ -24,6 +24,32 @@ Omeety Terminal 的重要公开变更记录在此处。
 
 ### Fixed / 修复
 
+- Chinese punctuation via macOS Pinyin now actually commits in the terminal: pressing
+  `\` `,` `.` `;` `'` `[` `]` `-` `=` `` ` `` `/` (with or without Shift) in Chinese
+  mode used to emit the raw ASCII symbol because these keydowns carry the real
+  keyCode (220/188/…) instead of 229, so keydown could not tell IME state apart and
+  xterm delivered + preventDefault'ed before the IME ever saw the key. The custom
+  key handler now passes bare Shift-only punctuation keydowns through. English mode
+  delivers via the normal keypress path; in Chinese mode the browser dispatches a
+  keypress that already carries the converted character, which xterm delivers the same
+  way, and the fallback listener then clears xterm's hidden textarea so leftover text
+  can no longer corrupt the next composition's insertion offset (seen in the regression
+  harness as 你好 committed as 好) or be re-emitted by textarea-diff paths. All key paths
+  byte-identical to before (letters, digits, Enter, arrows, Home/End/PgUp/PgDn,
+  Delete, Tab, Ctrl/Alt/Meta combos, Shift/Ctrl+Enter replay, search, copy,
+  punct-compat) per the extended CDP harness (46 scenarios). Verified on a real Mac
+  with the built-in Simplified Pinyin; Windows, iOS and other IMEs are not yet
+  verified on devices.
+- macOS 简体拼音的中文标点现在真的能上屏：中文状态下按 `\` `,` `.` `;` `'` `[` `]` `-`
+  `=` `` ` `` `/`（含 Shift 组合）过去会把 ASCII 原样发进 PTY——这些键的 keydown 带
+  真实键码（220/188/…）而非 229，keydown 时刻无法区分中英文，xterm 在输入法拿到键之前
+  就交付并 preventDefault，输入法被整体跳过。现把这些「仅 Shift 修饰」的标点 keydown
+  一律放行：英文状态走原有 keypress 交付；中文状态下浏览器会派发一个已经带着转换后字符的
+  keypress，xterm 按原路径交付，兜底监听随后清空隐藏 textarea，残留字符不再污染下一次
+  组合的上屏定位（回归测试里表现为「你好」被截成「好」），也不会被 textarea 差值路径
+  重复发出。回归电池（字母/数字/回车/方向键/Home/End/PgUp/PgDn/Delete/Tab/Ctrl/Alt/Meta
+  组合/Shift、Ctrl+Enter 重放/搜索/复制/标点兼容）逐字节与改前一致，CDP 场景 46 个。
+  已在 Mac 上用系统自带的简体拼音真机验证；Windows、iOS 和其它输入法尚未真机验证。
 - When the bound window momentarily has no active tab (race during window close), `resolveToolTab` returns null instead of falling back to the last-focused window — refusing to touch the user's work window rather than risk operating it by mistake.
 - 绑定窗口瞬间无活动标签（关闭窗口的竞态）时，`resolveToolTab` 改为返回 null，不再回退到最后聚焦窗口——宁可报"没有活动标签"也不误操作用户的工作窗口。
 - Reconnect backoff now actually accumulates instead of being reset on every attempt (the side panel auto-reconnects on SW restart and re-reports its window).
@@ -44,6 +70,24 @@ Omeety Terminal 的重要公开变更记录在此处。
   vertical composer movement stays responsive and typed input retains its fast path.
 - 修复窄侧栏中 Agent 重绘运行时间、Token、输入框和状态动画时，终端光标在多行之间
   来回跳动的问题；输入框纵向移动仍保持顺滑，用户键入继续走低延迟通道。
+- IME direct-conversion punctuation whose keydown reports keyCode 229 (no composition
+  session) is no longer silently dropped. Root cause: xterm's `_inputEvent` rejects real
+  `insertText` input events (composed=true while keydown seen), and the keyCode-229
+  guard disabled xterm's own textarea-diff fallback. A guarded fallback listener now
+  delivers only the events no other path handled; composition, English typing,
+  cancellation, and the codex punctuation-compat conversion are unchanged. On its own
+  this did not fix the macOS built-in Pinyin, whose punctuation keydowns do not report
+  229; that case is handled by the entry above.
+- 输入法「直接转换」（不经组合过程直接上屏）、且 keydown 报键码 229 的标点不再静默丢失。
+  根因是 xterm 的 `_inputEvent` 拒收真实 insertText input 事件（composed=true 且 keydown
+  已见），而 229 守卫又关掉了 xterm 自身的 textarea 差值兜底。现补一个带守卫的兜底监听，
+  只接手没有任何路径处理过的事件；拼音组合、英文直打、取消组合、codex 标点兼容转换行为
+  全部不变。单靠这一条修不了 macOS 自带拼音（它的标点键不报 229），那种情况由上面一条解决。
+- Terminal search bar (Ctrl+F) and inline tab rename no longer treat IME composition
+  Enter/Escape as search or rename actions; incremental search skips half-typed pinyin
+  and re-runs once the composition commits.
+- 终端搜索条（Ctrl+F）与 tab 内联重命名不再把输入法组合中的 Enter/Esc 当成搜索或重命名
+  动作；组合中的半截拼音不作增量搜索词，组合提交后再搜一次。
 
 ## [0.2.0] - 2026-07-30
 
